@@ -4,6 +4,8 @@ export const API_ENDPOINTS = {
   generateImage: `${API_BASE_URL}/generate/image`,
   generateVideo: `${API_BASE_URL}/generate/video`,
   generateHistory: `${API_BASE_URL}/generate/history`,
+  virtualCharacters: `${API_BASE_URL}/virtual-characters`,
+  videoGenerations: `${API_BASE_URL}/generate/video`,
 } as const
 
 function authHeaders(): Record<string, string> {
@@ -15,6 +17,149 @@ function authHeaders(): Record<string, string> {
 }
 
 type ApiPayload = Record<string, unknown>
+
+export type VirtualCharacterStatus = 'processing' | 'active' | 'failed' | string
+
+export type VirtualCharacter = {
+  id: string | number
+  name: string
+  image_url?: string | null
+  asset_status?: VirtualCharacterStatus | null
+  error_message?: string | null
+  created_at?: string | null
+  [key: string]: unknown
+}
+
+export type VirtualCharacterVideoPayload = {
+  prompt: string
+  duration: number
+  ratio: '16:9' | '9:16' | '1:1' | '4:3' | '3:4' | '21:9' | 'adaptive'
+  resolution: '480p' | '720p' | '1080p'
+  generate_audio: boolean
+  watermark: boolean
+}
+
+export type VirtualCharacterVideoSubmission = {
+  success: boolean
+  id: string | number
+  task_id: string
+  status: string
+  [key: string]: unknown
+}
+
+export type VirtualCharacterVideoReferencesPayload = VirtualCharacterVideoPayload & {
+  character_ids: Array<string | number>
+}
+
+export type VideoGenerationStatus = {
+  success?: boolean
+  id?: string
+  generation_id?: string | number | null
+  status?: string
+  video_url?: string | null
+  video_storage_pending?: boolean
+  message?: string
+  error?: { message?: string; [key: string]: unknown } | string
+  [key: string]: unknown
+}
+
+async function requestApi<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(url, {
+    ...init,
+    headers: {
+      Accept: 'application/json',
+      ...authHeaders(),
+      ...init.headers,
+    },
+  })
+  const payload = await readPayload(response)
+  if (!response.ok) throw new Error(apiError(payload, `Request failed (${response.status})`))
+  return payload as T
+}
+
+function unwrapCharacter(payload: unknown): VirtualCharacter {
+  if (payload && typeof payload === 'object') {
+    const record = payload as ApiPayload
+    const data = record.data
+    if (data && typeof data === 'object' && !Array.isArray(data)) return data as VirtualCharacter
+    if ('id' in record) return record as VirtualCharacter
+  }
+  throw new Error('The API response did not include a virtual character.')
+}
+
+function normalizeCharacters(payload: unknown): VirtualCharacter[] {
+  let records: unknown = payload
+  if (records && typeof records === 'object' && !Array.isArray(records)) {
+    const record = records as ApiPayload
+    records = record.data ?? record.characters ?? record.results
+    if (records && typeof records === 'object' && !Array.isArray(records)) {
+      const nested = records as ApiPayload
+      records = nested.data ?? nested.items
+    }
+  }
+  if (!Array.isArray(records)) return []
+  return records.filter((item): item is VirtualCharacter => !!item && typeof item === 'object' && 'id' in item)
+}
+
+function resourceUrl(base: string, id: string | number, suffix = ''): string {
+  return `${base}/${encodeURIComponent(String(id))}${suffix}`
+}
+
+/** List the authenticated user's saved virtual characters. */
+export async function getVirtualCharacters(): Promise<VirtualCharacter[]> {
+  return normalizeCharacters(await requestApi<unknown>(API_ENDPOINTS.virtualCharacters, { method: 'GET', cache: 'no-store' }))
+}
+
+/** Register a character image through Laravel. Pass FormData with `name` and `image`. */
+export async function createVirtualCharacter(formData: FormData): Promise<VirtualCharacter> {
+  return unwrapCharacter(await requestApi<unknown>(API_ENDPOINTS.virtualCharacters, { method: 'POST', body: formData }))
+}
+
+/** Fetch the latest saved details for one virtual character. */
+export async function getVirtualCharacter(id: string | number): Promise<VirtualCharacter> {
+  return unwrapCharacter(await requestApi<unknown>(resourceUrl(API_ENDPOINTS.virtualCharacters, id), { method: 'GET', cache: 'no-store' }))
+}
+
+/** Ask Laravel to refresh the character's BytePlus processing status. */
+export async function refreshVirtualCharacterStatus(id: string | number): Promise<VirtualCharacter> {
+  return unwrapCharacter(await requestApi<unknown>(resourceUrl(API_ENDPOINTS.virtualCharacters, id, '/refresh-status'), { method: 'POST' }))
+}
+
+/** Delete the locally saved character through Laravel. */
+export async function deleteVirtualCharacter(id: string | number): Promise<void> {
+  await requestApi<unknown>(resourceUrl(API_ENDPOINTS.virtualCharacters, id), { method: 'DELETE' })
+}
+
+/**
+ * Generate a video with a saved character. `payload` must match the Laravel
+ * controller's validated request fields; the local character ID is used in the URL.
+ */
+export async function generateVirtualCharacterVideo(
+  id: string | number,
+  payload: VirtualCharacterVideoPayload,
+): Promise<VirtualCharacterVideoSubmission> {
+  return requestApi<VirtualCharacterVideoSubmission>(resourceUrl(API_ENDPOINTS.virtualCharacters, id, '/generate-video'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+}
+
+/** Generate one video using up to five saved characters owned by the user. */
+export async function generateVirtualCharacterVideoWithReferences(
+  payload: VirtualCharacterVideoReferencesPayload,
+): Promise<VirtualCharacterVideoSubmission> {
+  return requestApi<VirtualCharacterVideoSubmission>(`${API_ENDPOINTS.virtualCharacters}/generate-video`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+}
+
+/** Read the Laravel generation status resource used by virtual character jobs. */
+export async function getVideoGenerationStatus(id: string | number, signal?: AbortSignal): Promise<VideoGenerationStatus> {
+  return requestApi<VideoGenerationStatus>(resourceUrl(API_ENDPOINTS.videoGenerations, id), { method: 'GET', cache: 'no-store', signal })
+}
 
 function apiError(payload: unknown, fallback: string): string {
   if (payload && typeof payload === 'object') {
