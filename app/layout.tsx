@@ -4,25 +4,15 @@ import './globals.css'
 import './auth.css'
 
 export const metadata: Metadata = {
-  title: 'Trivi.ai — AI creative workspace',
+  title: {
+    default: 'Trivi — AI creative workspace',
+    template: '%s | Trivi',
+  },
   description: 'A premium workspace for creating cinematic AI images and videos.',
   generator: 'v0.app',
   icons: {
-    icon: [
-      {
-        url: '/icon-light-32x32.png',
-        media: '(prefers-color-scheme: light)',
-      },
-      {
-        url: '/icon-dark-32x32.png',
-        media: '(prefers-color-scheme: dark)',
-      },
-      {
-        url: '/icon.svg',
-        type: 'image/svg+xml',
-      },
-    ],
-    apple: '/apple-icon.png',
+    icon: '/trivi-logo.jpeg',
+    apple: '/trivi-logo.png',
   },
 }
 
