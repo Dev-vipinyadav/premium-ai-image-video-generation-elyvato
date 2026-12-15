@@ -6,6 +6,7 @@ export const API_ENDPOINTS = {
   generateHistory: `${API_BASE_URL}/generate/history`,
   virtualCharacters: `${API_BASE_URL}/virtual-characters`,
   videoGenerations: `${API_BASE_URL}/generate/video`,
+  videoGenerationList: `${API_BASE_URL}/video-generations`,
 } as const
 
 function authHeaders(): Record<string, string> {
@@ -59,8 +60,35 @@ export type VideoGenerationStatus = {
   video_url?: string | null
   video_storage_pending?: boolean
   message?: string
-  error?: { message?: string; [key: string]: unknown } | string
+  error?: { type?: string; message?: string; [key: string]: unknown } | string | null
   [key: string]: unknown
+}
+
+export type VideoGenerationRecord = {
+  id: string | number
+  task_id: string
+  prompt?: string
+  settings?: Record<string, unknown>
+  character_ids?: Array<string | number>
+  mode?: string
+  status: string
+  video_url?: string | null
+  error?: string | { type?: string; message?: string; [key: string]: unknown } | null
+  created_at?: string
+  [key: string]: unknown
+}
+
+export async function getVideoGenerations(page = 1, perPage = 20): Promise<VideoGenerationRecord[]> {
+  const query = new URLSearchParams({ page: String(page), per_page: String(perPage) })
+  const payload = await requestApi<unknown>(`${API_ENDPOINTS.videoGenerationList}?${query}`, { method: 'GET', cache: 'no-store' })
+  let records: unknown = payload
+  if (records && typeof records === 'object' && !Array.isArray(records)) {
+    const response = records as ApiPayload
+    records = response.data ?? response.generations ?? response.results
+    if (records && typeof records === 'object' && !Array.isArray(records)) records = (records as ApiPayload).data ?? (records as ApiPayload).items
+  }
+  if (!Array.isArray(records)) return []
+  return records.filter((row): row is VideoGenerationRecord => !!row && typeof row === 'object' && 'task_id' in row && 'status' in row)
 }
 
 async function requestApi<T>(url: string, init: RequestInit = {}): Promise<T> {
@@ -326,6 +354,11 @@ export type GenerationHistoryItem = {
   url: string
   prompt?: string
   createdAt?: string
+  status?: string
+  mode?: string
+  error?: string
+  errorType?: string
+  characterIds?: Array<string | number>
 }
 
 type HistoryRecord = Record<string, unknown>
@@ -334,6 +367,21 @@ function getString(record: HistoryRecord, keys: string[]): string | undefined {
   for (const key of keys) {
     const value = record[key]
     if (typeof value === 'string' && value.trim()) return value
+  }
+}
+
+export function getGenerationErrorMessage(error: unknown): string | undefined {
+  if (typeof error === 'string') return error.trim() || undefined
+  if (error && typeof error === 'object') {
+    const message = (error as Record<string, unknown>).message
+    return typeof message === 'string' ? message.trim() || undefined : undefined
+  }
+}
+
+export function getGenerationErrorType(error: unknown): string | undefined {
+  if (error && typeof error === 'object') {
+    const type = (error as Record<string, unknown>).type
+    return typeof type === 'string' ? type : undefined
   }
 }
 
@@ -351,16 +399,21 @@ function normalizeHistory(payload: unknown): GenerationHistoryItem[] {
   return records.flatMap((value, index) => {
     if (!value || typeof value !== 'object') return []
     const record = value as HistoryRecord
-    const url = getString(record, ['url', 'image_url', 'imageUrl', 'video_url', 'videoUrl', 'output_url', 'output', 'path', 'file_url'])
-    if (!url) return []
+    const url = getString(record, ['url', 'image_url', 'imageUrl', 'video_url', 'videoUrl', 'output_url', 'output', 'path', 'file_url']) ?? ''
     const rawType = (getString(record, ['type', 'media_type', 'generation_type']) ?? '').toLowerCase()
-    const type = rawType.includes('video') || /\.(mp4|webm|mov)(\?|$)/i.test(url) ? 'video' : 'image'
+    const type = rawType.includes('video') || 'task_id' in record || /\.(mp4|webm|mov)(\?|$)/i.test(url) ? 'video' : 'image'
+    if (!url && type !== 'video') return []
     return [{
-      id: String(record.id ?? record.uuid ?? `${index}-${url}`),
+      id: String(record.id ?? record.uuid ?? record.task_id ?? `${index}-${url}`),
       type,
       url,
       prompt: getString(record, ['prompt', 'description']),
       createdAt: getString(record, ['created_at', 'createdAt', 'date']),
+      status: getString(record, ['status', 'state']),
+      mode: getString(record, ['mode', 'generation_mode']),
+      error: getGenerationErrorMessage(record.error) ?? getString(record, ['failure_reason']),
+      errorType: getGenerationErrorType(record.error),
+      characterIds: Array.isArray(record.character_ids) ? record.character_ids as Array<string | number> : undefined,
     }]
   })
 }

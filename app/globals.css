@@ -2796,3 +2796,22 @@ button:disabled {
         top: 12px;
     }
 }
+/* Focused video prompt and generation status refinements */
+.video-task-status{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 4px 14px;padding:10px 12px;border:1px solid #35323d;border-radius:10px;background:#101015;color:#dedee5;font-size:12px}
+.video-task-indicator{display:inline-flex;align-items:center;gap:8px}
+.video-task-status small{color:#858591;font-size:10px;text-align:right}
+.video-task-status.failed{border-color:#713b43;color:#ffb4b4}
+.video-task-status.complete{border-color:#315c48;color:#a4e8bf}
+.prompt-area textarea{min-height:160px;padding:14px 12px;font-size:15px;line-height:1.75}
+.prompt-area textarea::placeholder{color:#777783}
+.virtual-prompt-chip{margin:3px 6px 10px 0;border-color:#4b3c56;background:#211c27;color:#d9bdff}
+.generate-action,.reset-prompt-button{display:inline-flex;min-height:42px;align-items:center;justify-content:center;gap:8px;border:1px solid transparent;border-radius:999px;padding:0 16px;color:#fff;font-size:12px;font-weight:600;white-space:nowrap}
+.generate-action{background:linear-gradient(120deg,#8138df,#e56d22);box-shadow:0 6px 22px #8c32f633}
+.generate-action:disabled,.reset-prompt-button:disabled{cursor:not-allowed;opacity:.58}
+.generate-action svg{width:15px;height:15px}
+.reset-prompt-button{border-color:#393943;background:#1b1b22;color:#d4d4dc}
+.reset-prompt-button:hover:not(:disabled){border-color:#665878;color:white}
+@media(max-width:760px){.video-task-status{align-items:flex-start;flex-direction:column}.video-task-status small{text-align:left}.composer-toolbar{flex-wrap:wrap}.generate-action{margin-left:auto}}
+
+.history-error-detail,.video-generation-error{display:flex;flex-direction:column;gap:5px;min-width:0;max-width:100%;margin-top:8px;padding:9px 11px;border:1px solid #62383f;border-radius:9px;background:#241619;color:#ffb7b7;white-space:normal;overflow-wrap:anywhere;text-align:left;font-size:11px;line-height:1.5}
+.history-error-detail b,.video-generation-error b{font-size:10px;text-transform:capitalize;color:#ff9b9b}
